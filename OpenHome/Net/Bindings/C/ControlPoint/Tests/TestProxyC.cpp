@@ -155,10 +155,7 @@ void DeviceList::PollSubscribe()
         TUint startTime = Os::TimeInMs(gEnv->OsCtx());
         while(true) {
             CpProxySubscribe(connMgr);
-            try {
-                sem.Wait(kDevicePollMs);
-            }
-            catch(Timeout&) {}
+            sem.TryWait(kDevicePollMs);
             CpProxyUnsubscribe(connMgr);
             if (Os::TimeInMs(gEnv->OsCtx()) - startTime > kDevicePollMs) {
                 break;

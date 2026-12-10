@@ -277,10 +277,7 @@ void Thread::Sleep(TUint aMilliSecs)
         aMilliSecs = 1;
     }
     Semaphore sem("", 0);
-    try {
-        sem.Wait(aMilliSecs);
-    }
-    catch(Timeout&) {}
+    (void)sem.TryWait(aMilliSecs);
 }
 
 const Brx& Thread::CurrentThreadName()

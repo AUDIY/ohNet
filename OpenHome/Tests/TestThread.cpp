@@ -476,12 +476,7 @@ void SuiteSemaphore::Test()
             th[j]->Sem().Signal();
         }
         for (j=0; j<kNumSignalThreads; j++) {
-            try {
-                sem4.Wait(500);
-            }
-            catch(Timeout&) {
-                TEST(1==0);
-            }
+            TEST(sem4.TryWait(500) == true);
         }
         TEST(!sem4.Clear());
     }
