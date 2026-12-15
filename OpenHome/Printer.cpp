@@ -58,6 +58,17 @@ inline void Log::Unlock()
     }
 }
 
+inline TUint8 Log::LevelToBitIndex(TUint64 aLevel) 
+{
+    TUint8 index = 0;
+    TUint64 level = aLevel;
+    while (level > 1) {
+        level >>= 1;
+        index++;
+    }
+    return index;  // 0-63
+}
+
 #define Min(a, b) ((a)<(b)? (a) : (b))
 TInt Log::Print(const Brx& aMessage)
 {
@@ -90,6 +101,85 @@ TInt Log::PrintVA(const TChar* aFormat, va_list aArgs)
     const TInt ret = Print(LogOutput(), aFormat, aArgs);
     Unlock();
     return ret;
+}
+
+TInt Log::PrintWithContext(TUint64 aLevel, TUint aSeverity, const Brx& aMessage)
+{
+    Lock();
+    TInt prefixRet = 0;
+    Log* self = gLogger;
+    if (self && self->iTimestampDue) {
+        TUint8 bitIndex = LevelToBitIndex(aLevel);
+        TChar prefix[64];
+        snprintf(prefix, sizeof(prefix),
+            "%010lu[%lu|%lu]: ",
+            (unsigned long)Time::Now(*gEnv),
+            (unsigned long)bitIndex,
+            (unsigned long)aSeverity);
+        prefixRet = DoPrint(LogOutput(), (const TByte*)prefix);
+        self->iTimestampDue = false;
+    }
+    const TInt ret = Print(LogOutput(), aMessage);
+    if (self) {
+        self->iTimestampDue = (aMessage.Bytes() > 0 && aMessage[aMessage.Bytes()-1] == '\n');
+    }
+    Unlock();
+    return prefixRet + ret;
+}
+
+TInt Log::PrintWithContext(TUint64 aLevel, TUint aSeverity, const TChar* aFormat, ...)
+{
+    Lock();
+
+    TInt prefixRet = 0;
+    TInt msgRet = 0;
+    Log* self = gLogger;
+    TChar temp[kMaxPrintBytes + 1];
+    va_list args;
+    va_start(args, aFormat);
+
+    if (self) {
+        self->iLockStdio.Wait();
+    }
+    const TInt n = vsnprintf(temp, sizeof(temp), aFormat, args);
+    if (self) {
+        self->iLockStdio.Signal();
+    }
+
+    va_end(args);
+    TInt len;
+    if (n < 0) { //vsnprintf failed
+        temp[0] = '\0';
+        len = 0;
+    }
+    else if (n >= (TInt)sizeof(temp)) {
+        // vsnprintf truncates but still null-terminates
+        len = sizeof(temp) - 1;
+    }
+    else {
+        len = n;
+    }
+
+    if (self && self->iTimestampDue) {
+        const TUint8 bitIndex = LevelToBitIndex(aLevel);
+        TChar prefix[64];
+        snprintf(prefix, sizeof(prefix),
+            "%010lu[%lu|%lu]: ",
+            (unsigned long)Time::Now(*gEnv),
+            (unsigned long)bitIndex,
+            (unsigned long)aSeverity);
+        prefixRet = DoPrint(LogOutput(), (const TByte*)prefix);
+        self->iTimestampDue = false;
+    }
+
+    msgRet = DoPrint(LogOutput(), (const TByte*)temp);
+
+    if (self) {
+        self->iTimestampDue = (len > 0 && temp[len - 1] == '\n');
+    }
+
+    Unlock();
+    return prefixRet + msgRet;
 }
 
 TInt Log::PrintHex(FunctorMsg& aOutput, const Brx& aBrx)
@@ -183,6 +273,7 @@ Log::Log(FunctorMsg& aLogOutput)
     : iLogOutput(aLogOutput)
     , iLockStdio("MLG1")
     , iLockFunctor("MLG2")
+    , iTimestampDue(true)
 {
     gLogger = this;
 }
@@ -288,8 +379,6 @@ RingBufferLogger::RingBufferLogger(TUint aBytes)
     : iMutex("RingBufferLogger")
     , iBytes(aBytes)
     , iRingBuffer(aBytes)
-    , iTimestampEnable(false)
-    , iTimestampDue(false)
 {
     // interpose our own handler, store old handler
     FunctorMsg functor = MakeFunctorMsg(*this, &RingBufferLogger::LogFunctor);
@@ -304,27 +393,12 @@ RingBufferLogger::~RingBufferLogger()
 
 void RingBufferLogger::PrefixTimestamp(TBool aEnable)
 {
-    iTimestampEnable = aEnable;
-    iTimestampDue = true;
 }
 
 void RingBufferLogger::LogFunctor(const TChar* aMsg)
 {
     AutoMutex amx(iMutex);
-
-    if (iTimestampDue) {
-#ifdef _WIN32
-# define snprintf _snprintf_s
-#endif
-        char ts[20];
-        snprintf(ts, sizeof(ts), "%010lu: ", (unsigned long)Time::Now(*gEnv));
-        iDownstreamFunctorMsg(ts);
-        Brn tsBuf(ts);
-        iRingBuffer.Write(tsBuf);
-        iTimestampDue = false;
-    }
     Brn msg(aMsg);
-    iTimestampDue = (iTimestampEnable && msg.Bytes() > 0 && msg[msg.Bytes()-1] == '\n');
     iRingBuffer.Write(msg);
     iDownstreamFunctorMsg(aMsg);
 }

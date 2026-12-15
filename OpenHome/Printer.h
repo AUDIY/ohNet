@@ -70,8 +70,6 @@ private:
     TUint iBytes;
     WriterRingBuffer iRingBuffer;
     FunctorMsg iDownstreamFunctorMsg;
-    TBool iTimestampEnable;
-    TBool iTimestampDue;
 };
 
 class Log
@@ -85,11 +83,13 @@ public:
     static TInt Print(const Brx& aMessage);
     static TInt Print(const TChar* aFormat, ...);
     static TInt PrintVA(const TChar* aFormat, va_list aArgs);
+    static TInt PrintWithContext(TUint64 aLevel, TUint aSeverity, const Brx& aMessage);
+    static TInt PrintWithContext(TUint64 aLevel, TUint aSeverity, const TChar* aFormat, ...);
     // following functions are equivalent to the Print()s above but send the formatted string to aOutput
     static TInt PrintHex(FunctorMsg& aOutput, const Brx& aMessage);
     static TInt Print(FunctorMsg& aOutput, const Brx& aMessage);
     static TInt Print(FunctorMsg& aOutput, const TChar* aFormat, va_list aArgs);
-
+    
     static void ToRam(TUint aCapacityBytes); // log to RAM, discarding content on overflow.  Flush() outputs.
     static void Flush(); // output any buffered content
 private:
@@ -98,11 +98,13 @@ private:
     static inline FunctorMsg& LogOutput();
     static inline void Lock();
     static inline void Unlock();
+    static inline TUint8 LevelToBitIndex(TUint64 aLevel);
 private:
     FunctorMsg iLogOutput;
     Mutex iLockStdio;
     Mutex iLockFunctor;
     RamLogger iRamLog;
+    TBool iTimestampDue;
 };
 
 } // namespace OpenHome

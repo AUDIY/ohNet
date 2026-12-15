@@ -57,18 +57,14 @@ objects_core = \
 	$(objdir)DvInvocationC.$(objext) \
 	$(objdir)DvInvocationStd.$(objext) \
 	$(objdir)DviProtocolUpnp.$(objext) \
-	$(objdir)DviProviderSubscriptionLongPoll.$(objext) \
-	$(objdir)DvOpenhomeOrgSubscriptionLongPoll1.$(objext) \
 	$(objdir)DviServer.$(objext) \
 	$(objdir)DviServerUpnp.$(objext) \
-	$(objdir)DviServerWebSocket.$(objext) \
 	$(objdir)DviProtocolLpec.$(objext) \
 	$(objdir)DviServerLpec.$(objext) \
 	$(objdir)DviService.$(objext) \
 	$(objdir)DviSsdpNotifier.$(objext) \
 	$(objdir)DviStack.$(objext) \
 	$(objdir)DviSubscription.$(objext) \
-	$(objdir)DviPropertyUpdateCollection.$(objext) \
 	$(objdir)DvProvider.$(objext) \
 	$(objdir)DvProviderC.$(objext) \
 	$(objdir)DvServerUpnp.$(objext) \
@@ -131,6 +127,7 @@ objects_core = \
 	$(objdir)Shell.$(objext) \
 	$(objdir)InfoProvider.$(objext) \
 	$(objdir)ShellCommandDebug.$(objext) \
+	$(objdir)ShellCommandLogMode.$(objext) \
 	$(extra_dependencies)
 
 
@@ -186,15 +183,12 @@ headers = \
 	$(inc_build)/OpenHome/Net/Private/DviProtocolUpnp.h \
 	$(inc_build)/OpenHome/Net/Private/DviServer.h \
 	$(inc_build)/OpenHome/Net/Private/DviServerUpnp.h \
-	$(inc_build)/OpenHome/Net/Private/DviServerWebSocket.h \
 	$(inc_build)/OpenHome/Net/Private/DviProtocolLpec.h \
 	$(inc_build)/OpenHome/Net/Private/DviServerLpec.h \
 	$(inc_build)/OpenHome/Net/Private/DviService.h \
 	$(inc_build)/OpenHome/Net/Private/DviSsdpNotifier.h \
 	$(inc_build)/OpenHome/Net/Private/DviStack.h \
 	$(inc_build)/OpenHome/Net/Private/DviSubscription.h \
-	$(inc_build)/OpenHome/Net/Private/DviPropertyUpdateCollection.h \
-	$(inc_build)/OpenHome/Net/Private/DviProviderSubscriptionLongPoll.h \
 	$(inc_build)/OpenHome/Net/Private/Error.h \
 	$(inc_build)/OpenHome/Net/Private/EventUpnp.h \
 	$(inc_build)/OpenHome/Net/Private/FunctorCpiDevice.h \
@@ -320,14 +314,10 @@ $(objdir)DvInvocationStd.$(objext) : OpenHome/Net/Bindings/Cpp/Device/DvInvocati
 	$(compiler)DvInvocationStd.$(objext) -c $(cppflags) $(includes) OpenHome/Net/Bindings/Cpp/Device/DvInvocationStd.cpp
 $(objdir)DviProtocolUpnp.$(objext) : OpenHome/Net/Device/Upnp/DviProtocolUpnp.cpp $(headers)
 	$(compiler)DviProtocolUpnp.$(objext) -c $(cppflags) $(includes) OpenHome/Net/Device/Upnp/DviProtocolUpnp.cpp
-$(objdir)DviProviderSubscriptionLongPoll.$(objext) : OpenHome/Net/Device/DviProviderSubscriptionLongPoll.cpp $(objdir)DvOpenhomeOrgSubscriptionLongPoll1.$(objext)  $(headers)
-	$(compiler)DviProviderSubscriptionLongPoll.$(objext) -c $(cppflags) $(includes) OpenHome/Net/Device/DviProviderSubscriptionLongPoll.cpp
 $(objdir)DviServer.$(objext) : OpenHome/Net/Device/DviServer.cpp $(headers)
 	$(compiler)DviServer.$(objext) -c $(cppflags) $(includes) OpenHome/Net/Device/DviServer.cpp
 $(objdir)DviServerUpnp.$(objext) : OpenHome/Net/Device/Upnp/DviServerUpnp.cpp $(headers)
 	$(compiler)DviServerUpnp.$(objext) -c $(cppflags) $(includes) OpenHome/Net/Device/Upnp/DviServerUpnp.cpp
-$(objdir)DviServerWebSocket.$(objext) : OpenHome/Net/Device/Upnp/DviServerWebSocket.cpp $(headers)
-	$(compiler)DviServerWebSocket.$(objext) -c $(cppflags) $(includes) OpenHome/Net/Device/Upnp/DviServerWebSocket.cpp
 $(objdir)DviProtocolLpec.$(objext) : OpenHome/Net/Device/Lpec/DviProtocolLpec.cpp $(headers)
 	$(compiler)DviProtocolLpec.$(objext) -c $(cppflags) $(includes) OpenHome/Net/Device/Lpec/DviProtocolLpec.cpp
 $(objdir)DviServerLpec.$(objext) : OpenHome/Net/Device/Lpec/DviServerLpec.cpp $(headers)
@@ -340,8 +330,6 @@ $(objdir)DviStack.$(objext) : OpenHome/Net/Device/DviStack.cpp $(headers)
 	$(compiler)DviStack.$(objext) -c $(cppflags) $(includes) OpenHome/Net/Device/DviStack.cpp
 $(objdir)DviSubscription.$(objext) : OpenHome/Net/Device/DviSubscription.cpp $(headers)
 	$(compiler)DviSubscription.$(objext) -c $(cppflags) $(includes) OpenHome/Net/Device/DviSubscription.cpp
-$(objdir)DviPropertyUpdateCollection.$(objext) : OpenHome/Net/Device/DviPropertyUpdateCollection.cpp $(headers)
-	$(compiler)DviPropertyUpdateCollection.$(objext) -c $(cppflags) $(includes) OpenHome/Net/Device/DviPropertyUpdateCollection.cpp
 $(objdir)DvProvider.$(objext) : OpenHome/Net/Device/DvProvider.cpp $(headers)
 	$(compiler)DvProvider.$(objext) -c $(cppflags) $(includes) OpenHome/Net/Device/DvProvider.cpp
 $(objdir)DvProviderC.$(objext) : OpenHome/Net/Bindings/C/Device/DvProviderC.cpp $(headers)
@@ -474,6 +462,8 @@ $(objdir)InfoProvider.$(objext) : OpenHome/Shell/InfoProvider.cpp $(headers)
 	$(compiler)InfoProvider.$(objext) -c $(cppflags) $(includes) OpenHome/Shell/InfoProvider.cpp
 $(objdir)ShellCommandDebug.$(objext) : OpenHome/Shell/ShellCommandDebug.cpp $(headers)
 	$(compiler)ShellCommandDebug.$(objext) -c $(cppflags) $(includes) OpenHome/Shell/ShellCommandDebug.cpp
+$(objdir)ShellCommandLogMode.$(objext) : OpenHome/Shell/ShellCommandLogMode.cpp $(headers)
+	$(compiler)ShellCommandLogMode.$(objext) -c $(cppflags) $(includes) OpenHome/Shell/ShellCommandLogMode.cpp
 
 $(objdir)ctrl.$(objext) : $(libnldir)/ctrl.c $(headers)
 	$(compiler)ctrl.$(objext) -c $(cflags_third_party) $(includes) $(libnldir)/ctrl.c
@@ -902,7 +892,22 @@ $(objdir)TestShell.$(exeext) :  ohNetCore $(objdir)ShellCommandRun.$(objext) $(o
 	$(link) $(linkoutput)$(objdir)TestShell.$(exeext) $(objdir)TestShell.$(objext) $(objdir)ohNetTestsCore.$(libext) $(objdir)$(libprefix)TestFramework.$(libext) $(objdir)$(libprefix)ohNetCore.$(libext)
 $(objdir)TestShell.$(objext) : OpenHome/Shell/TestShell.cpp $(headers)
 	$(compiler)TestShell.$(objext) -c $(cppflags) $(includes) OpenHome/Shell/TestShell.cpp
+	
+TestShellCommandLogMode: $(objdir)TestShellCommandLogMode.$(exeext)
+$(objdir)TestShellCommandLogMode.$(exeext) :  ohNetCore $(objdir)TestShellCommandLogMode.$(objext) $(objdir)TestShellCommandLogModeMain.$(objext) $(libprefix)TestFramework.$(libext)
+	$(link) $(linkoutput)$(objdir)TestShellCommandLogMode.$(exeext) $(objdir)TestShellCommandLogModeMain.$(objext) $(objdir)TestShellCommandLogMode.$(objext) $(objdir)$(libprefix)TestFramework.$(libext) $(objdir)$(libprefix)ohNetCore.$(libext)
+$(objdir)TestShellCommandLogMode.$(objext) : OpenHome/Tests/TestShellCommandLogMode.cpp $(headers)
+	$(compiler)TestShellCommandLogMode.$(objext) -c $(cppflags) $(includes) OpenHome/Tests/TestShellCommandLogMode.cpp
+$(objdir)TestShellCommandLogModeMain.$(objext) : OpenHome/Tests/TestShellCommandLogModeMain.cpp $(headers)
+	$(compiler)TestShellCommandLogModeMain.$(objext) -c $(cppflags) $(includes) OpenHome/Tests/TestShellCommandLogModeMain.cpp
 
+TestShellLogDistributor: $(objdir)TestShellLogDistributor.$(exeext)
+$(objdir)TestShellLogDistributor.$(exeext) :  ohNetCore $(objdir)TestShellLogDistributor.$(objext) $(objdir)TestShellLogDistributorMain.$(objext) $(libprefix)TestFramework.$(libext)
+	$(link) $(linkoutput)$(objdir)TestShellLogDistributor.$(exeext) $(objdir)TestShellLogDistributorMain.$(objext) $(objdir)TestShellLogDistributor.$(objext) $(objdir)$(libprefix)TestFramework.$(libext) $(objdir)$(libprefix)ohNetCore.$(libext)
+$(objdir)TestShellLogDistributor.$(objext) : OpenHome/Tests/TestShellLogDistributor.cpp $(headers)
+	$(compiler)TestShellLogDistributor.$(objext) -c $(cppflags) $(includes) OpenHome/Tests/TestShellLogDistributor.cpp
+$(objdir)TestShellLogDistributorMain.$(objext) : OpenHome/Tests/TestShellLogDistributorMain.cpp $(headers)
+	$(compiler)TestShellLogDistributorMain.$(objext) -c $(cppflags) $(includes) OpenHome/Tests/TestShellLogDistributorMain.cpp
 
 tests_core = \
 	$(objdir)TestBuffer.$(objext) \
@@ -932,12 +937,14 @@ tests_core = \
 	$(objdir)TestDvSubscription.$(objext) \
 	$(objdir)TestDvLpec.$(objext) \
 	$(objdir)TestException.$(objext) \
-	$(objdir)TestCpDeviceListMdns.$(objext)
+	$(objdir)TestCpDeviceListMdns.$(objext) \
+	$(objdir)TestShellCommandLogMode.$(objext) \
+	$(objdir)TestShellLogDistributor.$(objext)
 
 TestsCore: $(tests_core)
 	$(ar)ohNetTestsCore.$(libext) $(tests_core)
 
-TestsNative: TestBuffer TestPrinter TestThread TestFunctorGeneric TestFifo TestStream TestFile TestQueue TestTextUtils TestMulticast TestNetwork TestEcho TestTime TestTimer TestTimerMock TestSsdpMListen TestSsdpUListen TestXmlParser TestDeviceList TestDeviceListStd TestDeviceListC TestInvocation TestInvocationStd TestSubscription TestProxyC TestDviDiscovery TestDviDeviceList TestDvInvocation TestDvSubscription TestDvLpec TestDvTestBasic TestAdapterChange TestDeviceFinder TestDvDeviceStd TestDvDeviceC TestCpDeviceDv TestCpDeviceDvStd TestCpDeviceDvC TestShell
+TestsNative: TestBuffer TestPrinter TestThread TestFunctorGeneric TestFifo TestStream TestFile TestQueue TestTextUtils TestMulticast TestNetwork TestEcho TestTime TestTimer TestTimerMock TestSsdpMListen TestSsdpUListen TestXmlParser TestDeviceList TestDeviceListStd TestDeviceListC TestInvocation TestInvocationStd TestSubscription TestProxyC TestDviDiscovery TestDviDeviceList TestDvInvocation TestDvSubscription TestDvLpec TestDvTestBasic TestAdapterChange TestDeviceFinder TestDvDeviceStd TestDvDeviceC TestCpDeviceDv TestCpDeviceDvStd TestCpDeviceDvC TestShell TestShellCommandLogMode TestShellLogDistributor
 
 TestsCs: TestProxyCs TestDvDeviceCs TestCpDeviceDvCs TestPerformanceDv TestPerformanceCp TestPerformanceDvCs TestPerformanceCpCs
 
@@ -958,7 +965,7 @@ $(objdir)TestProxyCs.exe: \
 	$(objdir)ohNet.net.dll \
 	$(csCpTests)TestProxy.cs \
 	$(objdir)CpUpnpOrgConnectionManager1.net.dll
-	$(dotnetsdk) publish $(csCpTests)TestProxy.csproj --framework $(dotnetFramework) --runtime $(dotnetRuntime) --self-contained /p:PublishSingleFile=$(dotnetPublishSingleFile) /p:Configuration=$(openhome_configuration) --output $(csShared)bin/TestProxy -bl
+	$(dotnetsdk) publish $(csCpTests)TestProxy/TestProxy.csproj --framework $(dotnetFramework) --runtime $(dotnetRuntime) --self-contained /p:PublishSingleFile=$(dotnetPublishSingleFile) /p:Configuration=$(openhome_configuration) --output $(csShared)bin/TestProxy -bl
 	cp -r $(csShared)bin/TestProxy/* $(objdir)
 
 TestDvDeviceCs: $(objdir)TestDvDeviceCs.exe
@@ -971,7 +978,7 @@ $(objdir)TestDvDeviceCs.exe: \
 	$(csDvTests)TestBasicDv.cs \
 	$(csCpTests)TestBasicCp.cs \
 	$(csDvTests)TestDvDevice.cs
-	$(dotnetsdk) publish $(csShared)TestDvDeviceCs.csproj --framework $(dotnetFramework) --runtime $(dotnetRuntime) --self-contained /p:PublishSingleFile=$(dotnetPublishSingleFile) /p:Configuration=$(openhome_configuration) --output $(csShared)bin/TestDvDeviceCs -bl
+	$(dotnetsdk) publish $(csShared)TestDvDeviceCs/TestDvDeviceCs.csproj --framework $(dotnetFramework) --runtime $(dotnetRuntime) --self-contained /p:PublishSingleFile=$(dotnetPublishSingleFile) /p:Configuration=$(openhome_configuration) --output $(csShared)bin/TestDvDeviceCs -bl
 	cp -r $(csShared)bin/TestDvDeviceCs/* $(objdir)
 
 TestDvLightsCs: $(objdir)TestDvLightsCs.exe
@@ -986,7 +993,7 @@ $(objdir)TestCpDeviceDvCs.exe: \
 	$(csDvTests)TestBasicDv.cs \
 	$(csCpTests)TestBasicCp.cs \
 	$(csCpTests)TestCpDeviceDv.cs
-	$(dotnetsdk) publish $(csShared)TestCpDeviceDvCs.csproj --framework $(dotnetFramework) --runtime $(dotnetRuntime) --self-contained /p:PublishSingleFile=$(dotnetPublishSingleFile) /p:Configuration=$(openhome_configuration) --output $(csShared)bin/TestCpDeviceDvCs -bl
+	$(dotnetsdk) publish $(csShared)TestCpDeviceDvCs/TestCpDeviceDvCs.csproj --framework $(dotnetFramework) --runtime $(dotnetRuntime) --self-contained /p:PublishSingleFile=$(dotnetPublishSingleFile) /p:Configuration=$(openhome_configuration) --output $(csShared)bin/TestCpDeviceDvCs -bl
 	cp -r $(csShared)bin/TestCpDeviceDvCs/* $(objdir)
 
 
@@ -998,7 +1005,7 @@ $(objdir)TestPerformanceDvCs.exe: \
 	$(objdir)DvOpenhomeOrgTestBasic1.net.dll \
 	$(csDvTests)TestBasicDv.cs \
 	$(csDvTests)TestPerformanceDv.cs
-	$(dotnetsdk) publish $(csDvTests)TestPerformanceDvCs.csproj --framework $(dotnetFramework) --runtime $(dotnetRuntime) --self-contained /p:PublishSingleFile=$(dotnetPublishSingleFile) /p:Configuration=$(openhome_configuration) --output $(csShared)bin/TestPerformanceDvCs -bl
+	$(dotnetsdk) publish $(csDvTests)TestPerformanceDvCs/TestPerformanceDvCs.csproj --framework $(dotnetFramework) --runtime $(dotnetRuntime) --self-contained /p:PublishSingleFile=$(dotnetPublishSingleFile) /p:Configuration=$(openhome_configuration) --output $(csShared)bin/TestPerformanceDvCs -bl
 	cp -r $(csShared)bin/TestPerformanceDvCs/* $(objdir)
 
 
@@ -1009,7 +1016,7 @@ $(objdir)TestPerformanceCpCs.exe: \
 	$(objdir)ohNet.net.dll \
 	$(objdir)CpOpenhomeOrgTestBasic1.net.dll \
 	$(csCpTests)TestPerformanceCp.cs
-	$(dotnetsdk) publish $(csCpTests)TestPerformanceCpCs.csproj --framework $(dotnetFramework) --runtime $(dotnetRuntime) --self-contained /p:PublishSingleFile=$(dotnetPublishSingleFile) /p:Configuration=$(openhome_configuration) --output $(csShared)bin/TestPerformanceCpCs -bl
+	$(dotnetsdk) publish $(csCpTests)TestPerformanceCpCs/TestPerformanceCpCs.csproj --framework $(dotnetFramework) --runtime $(dotnetRuntime) --self-contained /p:PublishSingleFile=$(dotnetPublishSingleFile) /p:Configuration=$(openhome_configuration) --output $(csShared)bin/TestPerformanceCpCs -bl
 	cp -r $(csShared)bin/TestPerformanceCpCs/* $(objdir)
 
 

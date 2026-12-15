@@ -513,10 +513,7 @@ void Publisher::Run()
         }
         iSubscription->RemoveRef();
         if (iModerationMs > 0) {
-            try {
-                iModerator.Wait(iModerationMs);
-            }
-            catch (Timeout&) {}
+            (void)iModerator.TryWait(iModerationMs);
         }
         iFree.Write(this);
     }

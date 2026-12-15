@@ -32,67 +32,91 @@ public:
 private:
     Mutex iLock;
     std::string iTargetUdn;
-    std::vector<CpDeviceCpp*> iList;
+    CpDeviceCpp* iTargetDevice;
+    CpDeviceCpp* iLastSeenTargetDevice;
     Semaphore& iAddedSem;
 };
 
 CpDevices::CpDevices(const std::string& aTargetUdn, Semaphore& aAddedSem)
     : iLock("DLMX")
     , iTargetUdn(aTargetUdn)
+    , iTargetDevice(nullptr)
+    , iLastSeenTargetDevice(nullptr)
     , iAddedSem(aAddedSem)
 {
 }
 
 CpDevices::~CpDevices()
 {
-    const TUint count = (TUint)iList.size();
-    for (TUint i=0; i<count; i++) {
-        iList[i]->RemoveRef();
+    if (iTargetDevice != nullptr) {
+        iTargetDevice->RemoveRef();
+        iTargetDevice = nullptr;
     }
-    iList.clear();
+
+    if (iLastSeenTargetDevice != nullptr) {
+        iLastSeenTargetDevice->RemoveRef();
+        iLastSeenTargetDevice = nullptr;
+    }
 }
 
 void CpDevices::TestActions()
 {
-    ASSERT(iList.size() != 0);
-    CpDeviceCpp* device = iList[0];
-    TestBasicCp::TestActions(*device);
+    ASSERT(iTargetDevice != nullptr);
+    TestBasicCp::TestActions(*iTargetDevice);
 }
 
 void CpDevices::TestThrowsWhenDisabled()
 {
-    ASSERT(iList.size() != 0);
-    CpDeviceCpp* device = iList[0];
-    TestBasicCp::TestThrowsWhenDisabled(*device);
+    ASSERT(iTargetDevice == nullptr);
+    ASSERT(iLastSeenTargetDevice != nullptr);
+    TestBasicCp::TestThrowsWhenDisabled(*iLastSeenTargetDevice);
 }
 
 void CpDevices::TestThrowsCustomError()
 {
-    ASSERT(iList.size() != 0);
-    CpDeviceCpp* device = iList[0];
-    TestBasicCp::TestThrowsCustomError(*device);
+    ASSERT(iTargetDevice != nullptr);
+    TestBasicCp::TestThrowsCustomError(*iTargetDevice);
 }
 
 void CpDevices::TestSubscriptions()
 {
-    ASSERT(iList.size() != 0);
-    CpDeviceCpp* device = iList[0];
-    TestBasicCp::TestSubscriptions(*device);
+    ASSERT(iTargetDevice != nullptr);
+    TestBasicCp::TestSubscriptions(*iTargetDevice);
 }
 
 void CpDevices::Added(CpDeviceCpp& aDevice)
 {
     iLock.Wait();
-    if (iList.size() == 0 && aDevice.Udn() == iTargetUdn) {
-        iList.push_back(&aDevice);
-        aDevice.AddRef();
+
+    if (aDevice.Udn() == iTargetUdn) {
+        ASSERT(iTargetDevice == nullptr);
+        iTargetDevice = &aDevice;
+        iTargetDevice->AddRef();
+
+        if (iLastSeenTargetDevice) {
+            iLastSeenTargetDevice->RemoveRef();
+        }
+        iLastSeenTargetDevice = &aDevice;
+        iLastSeenTargetDevice->AddRef();
+
         iAddedSem.Signal();
     }
+
     iLock.Signal();
 }
 
-void CpDevices::Removed(CpDeviceCpp& /*aDevice*/)
+void CpDevices::Removed(CpDeviceCpp& aDevice)
 {
+    iLock.Wait();
+
+    if (aDevice.Udn() == iTargetUdn) {
+        if (iTargetDevice) {
+            iTargetDevice->RemoveRef();
+            iTargetDevice = nullptr;
+        }
+    }
+
+    iLock.Signal();
 }
 
 
@@ -144,6 +168,7 @@ void OpenHome::TestFramework::Runner::Main(TInt aArgc, TChar* aArgv[], Initialis
         sem->Wait();
         deviceList->TestThrowsWhenDisabled();
         device->Device().SetEnabled();
+        sem->Wait(30 * 1000); // allow up to 30s for the device to be discovered again
         deviceList->TestThrowsCustomError();
         deviceList->TestSubscriptions();
     }

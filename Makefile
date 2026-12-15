@@ -378,6 +378,22 @@ ifeq ($(vanilla_settings), yes)
 	endif
 endif
 
+# TODO: should this be for all aarch64, just all scarthgap or check linux kernel version?
+ifeq ($(openhome_architecture), aarch64)
+	platform_cflags += -DOHNET_CLOCK_MONOTONIC
+	platform_cflags += -DOHNET_LINUX_MULTICAST_IF
+else ifeq ($(openhome_distro), scarthgap)
+	platform_cflags += -DOHNET_CLOCK_MONOTONIC
+	platform_cflags += -DOHNET_LINUX_MULTICAST_IF
+else ifeq ($(openhome_distro), buildroot)
+	platform_cflags += -DOHNET_CLOCK_MONOTONIC
+endif
+
+# NOTE: Android is defined in Bindings/Android/Android.mk
+ifeq ($(openhome_system), Linux)
+    platform_cflags += -DMULTICAST_CAN_DELIVER_TO_ALL_INTERFACES
+endif
+
 
 
 
@@ -625,9 +641,7 @@ copy_build_includes:
 	$(cp) OpenHome/Net/Device/DviStack.h $(inc_build)/OpenHome/Net/Private
 	$(cp) OpenHome/Net/Device/Tests/TestBasicDv.h $(inc_build)/OpenHome/Net/Private/Tests
 	$(cp) OpenHome/Net/Device/DviSubscription.h $(inc_build)/OpenHome/Net/Private
-	$(cp) OpenHome/Net/Device/DviPropertyUpdateCollection.h $(inc_build)/OpenHome/Net/Private
 	$(cp) OpenHome/Net/Device/FunctorDviInvocation.h $(inc_build)/OpenHome/Net/Private
-	$(cp) OpenHome/Net/Device/DviProviderSubscriptionLongPoll.h $(inc_build)/OpenHome/Net/Private
 	$(cp) OpenHome/Net/Device/Bonjour/*.h $(inc_build)/OpenHome/Net/Private
 	$(cp) OpenHome/Net/Device/Providers/*.h $(inc_build)/OpenHome/Net/Core
 	$(cp) OpenHome/Net/Device/Upnp/*.h $(inc_build)/OpenHome/Net/Private
@@ -644,7 +658,6 @@ copy_build_includes:
 	$(cp) -r OpenHome/Net/Bindings/Js/ControlPoint/Tests/*.* $(inc_build)/OpenHome/Net/Private/Js/Tests
 	$(cp) OpenHome/Net/Bindings/Js/ControlPoint/lib/*.js $(inc_build)/OpenHome/Net/Private/Js/Tests/lib
 	$(cp) OpenHome/Net/Bindings/Js/ControlPoint/Proxies/CpOpenhomeOrgTestBasic1.js $(inc_build)/OpenHome/Net/Private/Js/Tests/proxies
-	$(cp) OpenHome/Net/Bindings/Js/ControlPoint/Proxies/CpOpenhomeOrgSubscriptionLongPoll1.js $(inc_build)/OpenHome/Net/Private/Js/Tests/proxies
 	$(cp) Os/*.h $(inc_build)/OpenHome
 	$(cp) Os/*.inl $(inc_build)/OpenHome
 

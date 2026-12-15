@@ -43,7 +43,6 @@ CpiDeviceUpnp::CpiDeviceUpnp(CpStack& aCpStack, const Brx& aUdn, const Brx& aLoc
     , iDeviceList(aDeviceList)
     , iList(&aList)
     , iSemReady("CDUS", 0)
-    , iRemoved(false)
     , iNewLocation(NULL)
     , iXmlCheckLocation(NULL)
     , iXmlCheckRefresh(NULL)
@@ -68,7 +67,6 @@ CpiDeviceUpnp::CpiDeviceUpnp(CpStack& aCpStack, const Brx& aLocation, IDeviceRem
     , iDeviceList(aDeviceList)
     , iList(&aList)
     , iSemReady("CDUS", 0)
-    , iRemoved(false)
     , iNewLocation(NULL)
     , iXmlCheckLocation(NULL)
     , iXmlCheckRefresh(NULL)
@@ -80,10 +78,8 @@ CpiDeviceUpnp::CpiDeviceUpnp(CpStack& aCpStack, const Brx& aLocation, IDeviceRem
 
     AutoMutex _(iLock);
     XmlFetchManager& xmlFetchManager = aCpStack.XmlFetchManager();
-    iXmlFetch = xmlFetchManager.Fetch();
     FunctorAsync functor = MakeFunctorAsync(*this, &CpiDeviceUpnp::XmlFetchReadUdnCompleted);
-    iXmlFetch->Set(aLocation, functor);
-    xmlFetchManager.Fetch(iXmlFetch);
+    iXmlFetch = xmlFetchManager.Fetch(aLocation, functor);
 }
 
 const Brx& CpiDeviceUpnp::Udn() const
@@ -140,27 +136,27 @@ void CpiDeviceUpnp::FetchXml()
         }
         return;
     }
-    XmlFetchManager& xmlFetchManager = iDevice->GetCpStack().XmlFetchManager();
-    iXmlFetch = xmlFetchManager.Fetch();
     iDevice->AddRef();
+    XmlFetchManager& xmlFetchManager = iDevice->GetCpStack().XmlFetchManager();
     FunctorAsync functor = MakeFunctorAsync(*this, &CpiDeviceUpnp::XmlFetchCompleted);
-    iXmlFetch->Set(iLocation, functor);
-    xmlFetchManager.Fetch(iXmlFetch);
+    iXmlFetch = xmlFetchManager.Fetch(iLocation, functor);
 }
 
 void CpiDeviceUpnp::InterruptXmlFetch()
 {
+    XmlFetchManager& xmlFetchManager = iDevice->GetCpStack().XmlFetchManager();
+
     AutoMutex a(iLock);
     if (iXmlFetch != NULL) {
-        iXmlFetch->Interrupt();
+        xmlFetchManager.Interrupt(*iXmlFetch);
         iXmlFetch = NULL;
     }
     if (iXmlCheckLocation != NULL) {
-        iXmlCheckLocation->Interrupt();
+        xmlFetchManager.Interrupt(*iXmlCheckLocation);
         iXmlCheckLocation = NULL;
     }
     if (iXmlCheckRefresh != NULL) {
-        iXmlCheckRefresh->Interrupt();
+        xmlFetchManager.Interrupt(*iXmlCheckRefresh);
         iXmlCheckRefresh = NULL;
     }
     iList = NULL;
@@ -184,23 +180,24 @@ void CpiDeviceUpnp::CheckStillAvailable(CpiDeviceUpnp* aNewLocation)
     iNewLocation = aNewLocation;
     XmlFetchManager& xmlFetchManager = iDevice->GetCpStack().XmlFetchManager();
     ASSERT(iXmlCheckLocation == NULL);
-    iXmlCheckLocation = xmlFetchManager.Fetch();
     iDevice->AddRef();
     FunctorAsync functor = MakeFunctorAsync(*this, &CpiDeviceUpnp::XmlCheckLocationCompleted);
-    iXmlCheckLocation->CheckContactable(iLocation, functor);
-    xmlFetchManager.Fetch(iXmlCheckLocation);
+    iXmlCheckLocation = xmlFetchManager.CheckContactable(iLocation, functor);
     iLock.Signal();
 }
 
 void CpiDeviceUpnp::CheckStillAvailable()
 {
     AutoMutex _(iLock);
+    if (iXmlCheckRefresh != NULL) {
+        // Fetch already in progress...
+        return;
+    }
+
     XmlFetchManager& xmlFetchManager = iDevice->GetCpStack().XmlFetchManager();
-    iXmlCheckRefresh = xmlFetchManager.Fetch();
     iDevice->AddRef();
     FunctorAsync functor = MakeFunctorAsync(*this, &CpiDeviceUpnp::XmlCheckRefreshCompleted);
-    iXmlCheckRefresh->CheckContactable(iLocation, functor);
-    xmlFetchManager.Fetch(iXmlCheckRefresh);
+    iXmlCheckRefresh = xmlFetchManager.CheckContactable(iLocation, functor);
 }
 
 TBool CpiDeviceUpnp::GetAttribute(const char* aKey, Brh& aValue) const
@@ -299,9 +296,6 @@ TBool CpiDeviceUpnp::OrphanSubscriptionsOnSubnetChange() const
 
 void CpiDeviceUpnp::NotifyRemovedBeforeReady()
 {
-    iLock.Wait();
-    iRemoved = true;
-    iLock.Signal();
     InterruptXmlFetch();
     iSemReady.Wait();
 }
@@ -490,7 +484,10 @@ void CpiDeviceUpnp::XmlFetchReadUdnCompleted(IAsync& aAsync)
     iLock.Wait();
     iXmlFetch = NULL;
     iLock.Signal();
-    TBool err = iRemoved;
+
+    // NOTE: This callback happens when the device has been added to ohNet via it's previous location. At this point
+    //       we're not in a list and so can't be removed.
+    TBool err = false;
     try {
         XmlFetch::Xml(aAsync).TransferTo(iXml);
         iDeviceXmlDocument = new DeviceXmlDocument(iXml);
@@ -525,8 +522,9 @@ void CpiDeviceUpnp::XmlFetchCompleted(IAsync& aAsync)
 {
     iLock.Wait();
     iXmlFetch = NULL;
+    TBool err = iList == NULL; // iList is null when removed
     iLock.Signal();
-    TBool err = iRemoved;
+
     if (!err) {
         try {
             XmlFetch::Xml(aAsync).TransferTo(iXml);
@@ -566,8 +564,9 @@ void CpiDeviceUpnp::XmlCheckLocationCompleted(IAsync& aAsync)
     iXmlCheckLocation = NULL;
     CpiDeviceUpnp* newLocation = iNewLocation;
     iNewLocation = NULL;
+    TBool removed = iList == NULL; // iList is null when removed
     iLock.Signal();
-    if (!iRemoved) {
+    if (!removed) {
         TBool contactable = false;
         try {
             contactable = XmlFetch::WasContactable(aAsync);
@@ -592,8 +591,9 @@ void CpiDeviceUpnp::XmlCheckRefreshCompleted(IAsync& aAsync)
 {
     iLock.Wait();
     iXmlCheckRefresh = NULL;
+    TBool removed = iList == NULL; // iList is null when removed
     iLock.Signal();
-    if (!iRemoved) {
+    if (!removed) {
         TBool interrupted = false;
         TBool contactable = false;
 
@@ -661,16 +661,20 @@ CpiDeviceListUpnp::CpiDeviceListUpnp(CpStack& aCpStack, FunctorCpiDevice aAdded,
     iSubnetListChangeListenerId = ifList.AddSubnetListChangeListener(MakeFunctor(*this, &CpiDeviceListUpnp::SubnetListChanged), "CpiDeviceListUpnp-subnet");
     iSsdpLock.Wait();
     if (current == NULL) {
-        iInterface = kIpAddressV4AllAdapters;
-        iUnicastListener = NULL;
+        iInterface         = kIpAddressV4AllAdapters;
+        iSubnet            = kIpAddressV4AllAdapters;
+        iMask              = kIpAddressV4AllAdapters;
+        iUnicastListener   = NULL;
         iMulticastListener = NULL;
-        iNotifyHandlerId = 0;
+        iNotifyHandlerId   = 0;
     }
     else {
-        iInterface = current->Address();
-        iUnicastListener = new SsdpListenerUnicast(iCpStack.Env(), *this, iInterface);
+        iInterface         = current->Address();
+        iSubnet            = current->Subnet();
+        iMask              = current->Mask();
+        iUnicastListener   = new SsdpListenerUnicast(iCpStack.Env(), *this, iInterface);
         iMulticastListener = &(iCpStack.Env().MulticastListenerClaim(iInterface));
-        iNotifyHandlerId = iMulticastListener->AddNotifyHandler(this);
+        iNotifyHandlerId   = iMulticastListener->AddNotifyHandler(this);
     }
     iSsdpLock.Signal();
     iCpStack.Env().AddResumeObserver(*this);
@@ -740,9 +744,31 @@ void CpiDeviceListUpnp::Add(CpiDeviceUpnp* aDevice)
 
 void CpiDeviceListUpnp::TryAdd(const Brx& aLocation)
 {
-    (void)new CpiDeviceUpnp(iCpStack, aLocation, *this, *this);
-    // CpiDeviceUpnp will try fetching its own XML and add itself to device list later
-    // FIXME - may leak if we shutdown while xml fetch is in progress
+    // If a device with a matching location is already in the list,
+    // request the device to refresh itself rather than allocate a new
+    // one to throw away shortly afterwards
+    CpiDevice* existingDevice = NULL;
+
+    iLock.Wait();
+    for (CpDeviceMap::iterator it = iMap.begin(); it != iMap.end(); ++it) {
+        CpiDeviceUpnp* d = reinterpret_cast<CpiDeviceUpnp*>(it->second->OwnerData());
+        if (d->Location() == aLocation) {
+            existingDevice = it->second;
+            existingDevice->AddRef();
+            break;
+        }
+    }
+    iLock.Signal();
+
+    if (existingDevice != NULL) {
+        reinterpret_cast<CpiDeviceUpnp*>(existingDevice->OwnerData())->CheckStillAvailable();
+        existingDevice->RemoveRef();
+    }
+    else {
+        (void)new CpiDeviceUpnp(iCpStack, aLocation, *this, *this);
+        // CpiDeviceUpnp will try fetching its own XML and add itself to device list later
+        // FIXME - may leak if we shutdown while xml fetch is in progress
+    }
 }
 
 TBool CpiDeviceListUpnp::Update(const Brx& aUdn, const Brx& aLocation, TUint aMaxAge)
@@ -808,10 +834,22 @@ void CpiDeviceListUpnp::Refresh()
 void CpiDeviceListUpnp::DoRefresh()
 {
     Start();
+    iLock.Wait();
+    std::vector<CpiDevice*> devices;
+    devices.reserve(iMap.size());
     CpDeviceMap::iterator it = iMap.begin();
-    for (; it != iMap.end(); ++it) {
-        reinterpret_cast<CpiDeviceUpnp*>(it->second->OwnerData())->CheckStillAvailable();
+    while (it != iMap.end()) {
+        devices.push_back(it->second);
+        it->second->AddRef();
+        it++;
     }
+    iLock.Signal();
+
+    for (TUint i = 0; i < devices.size(); i += 1) {
+        reinterpret_cast<CpiDeviceUpnp*>(devices[i]->OwnerData())->CheckStillAvailable();
+        devices[i]->RemoveRef();
+    }
+
     TUint delayMs = iCpStack.Env().InitParams()->MsearchTimeSecs() * 1000;
     delayMs += 500; /* allow slightly longer to cope with wifi delays and devices
                        which send out Alive messages at the last possible moment */
@@ -840,6 +878,10 @@ TBool CpiDeviceListUpnp::IsDeviceReady(CpiDevice& aDevice)
 
 TBool CpiDeviceListUpnp::IsLocationReachable(const Brx& aLocation) const
 {
+#if !defined(MULTICAST_CAN_DELIVER_TO_ALL_INTERFACES)
+    return true;
+#else
+
     /* linux's filtering of multicast messages appears to be buggy and messages
        received by all interfaces are sometimes delivered to sockets which are
        bound to / members of a group on a single (different) interface.  It'd be
@@ -855,20 +897,28 @@ TBool CpiDeviceListUpnp::IsLocationReachable(const Brx& aLocation) const
     catch (UriError&) {
         return false;
     }
+
+    // NOTE: In almost ALL cases, SSDP messaging should be giving us straight IP addresses.
+    //       Hinting to the endpoint tha we have that reduces the amount of work done for each
+    //       incoming packet. We also do this WITHOUT holding the lock in a bid
+    Endpoint endpt;
     try {
-        AutoMutex _(iLock);
-        Endpoint endpt(0, uri.Host());
-        Optional<NetworkAdapter> onif = iCpStack.Env().NetworkAdapterList().CurrentAdapter("CpiDeviceListUpnp::IsLocationReachable");
-        if (onif.Ok()) {
-            NetworkAdapter& nif = onif.Unwrap();
-            if (TIpAddressUtils::Equals(nif.Address(), iInterface) && nif.ContainsAddress(endpt.Address())) {
-                reachable = true;
-            }
-            nif.RemoveRef("CpiDeviceListUpnp::IsLocationReachable");
-        }
+        endpt.SetAddress(uri.Host(), eResolutionHintLikelyIPv4Address);
     }
-    catch (NetworkError&) {}
+    catch (NetworkError&) {
+        return false;
+    }
+
+    iLock.Wait();
+
+    TIpAddress addr1 = TIpAddressUtils::ApplyMask(endpt.Address(), iMask);
+    TIpAddress addr2 = TIpAddressUtils::ApplyMask(iSubnet, iMask);
+    reachable        = TIpAddressUtils::Equals(addr1, addr2);
+
+    iLock.Signal();
+
     return reachable;
+#endif // !MULTICAST_CAN_DELIVER_TO_ALL_INTERFACES
 }
 
 void CpiDeviceListUpnp::RefreshTimerComplete()
@@ -909,7 +959,13 @@ void CpiDeviceListUpnp::HandleInterfaceChange()
     NetworkAdapter* current = iCpStack.Env().NetworkAdapterList().CurrentAdapter("CpiDeviceListUpnp::HandleInterfaceChange").Ptr();
     if (current != NULL && TIpAddressUtils::Equals(current->Address(), iInterface)) {
         // list of subnets has changed but our interface is still available so there's nothing for us to do here
+        iLock.Wait();
+        iSubnet = current->Subnet();
+        iMask   = current->Mask();
+        iLock.Signal();
+
         current->RemoveRef("CpiDeviceListUpnp::HandleInterfaceChange");
+
         return;
     }
     StopListeners();
@@ -917,6 +973,8 @@ void CpiDeviceListUpnp::HandleInterfaceChange()
     if (current == NULL) {
         iLock.Wait();
         iInterface = kIpAddressV4AllAdapters;
+        iSubnet    = kIpAddressV4AllAdapters;
+        iMask      = kIpAddressV4AllAdapters;
         iLock.Signal();
         RemoveAll();
         return;
@@ -928,7 +986,10 @@ void CpiDeviceListUpnp::HandleInterfaceChange()
     
     iLock.Wait();
     iInterface = current->Address();
+    iSubnet    = current->Subnet();
+    iMask      = current->Mask();
     iLock.Signal();
+
     current->RemoveRef("CpiDeviceListUpnp::HandleInterfaceChange");
 
     {

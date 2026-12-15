@@ -120,6 +120,7 @@ typedef struct OsNetworkHandle
     int32_t    iPipe[2];
     int32_t    iInterrupted;
     OsContext* iCtx;
+    THandle    iLock;
 } OsNetworkHandle;
 
 typedef struct DnsRefresher
@@ -157,7 +158,14 @@ typedef struct SleepWake
 #endif
 
 struct OsContext {
+#ifdef OHNET_CLOCK_MONOTONIC
     struct timespec iStartTime; /* Time OsCreate was called */
+#else
+    struct timeval iStartTime; /* Time OsCreate was called */
+    struct timeval iPrevTime; /* Last time OsTimeInUs() was called */
+    struct timeval iTimeAdjustment; /* Amount to adjust return for OsTimeInUs() by. 
+                                       Will be 0 unless time ever jumps backwards. */
+#endif
     THandle iMutex;
     THandle iMutexNetwork;
     THandle iMutexTime;
@@ -233,8 +241,14 @@ static void OsDestroyOsMutexes(OsContext* aContext)
 OsContext* OsCreate(OsThreadSchedulePolicy aSchedulerPolicy)
 {
     OsContext* ctx = calloc(1, sizeof(*ctx));
+#ifdef OHNET_CLOCK_MONOTONIC 
     clock_gettime(CLOCK_MONOTONIC, &ctx->iStartTime);
-    ctx->iThreadPrioritiesEnabled = (aSchedulerPolicy == eScheduleDefault || aSchedulerPolicy == eSchedulePriority);
+#else
+    gettimeofday(&ctx->iStartTime, NULL);
+    ctx->iPrevTime = ctx->iStartTime;
+    memset(&ctx->iTimeAdjustment, 0, sizeof(ctx->iTimeAdjustment));
+#endif
+    ctx->iThreadPrioritiesEnabled = (aSchedulerPolicy == eSchedulePriority);
 
     if (OsInitialiseOsMutexes(ctx) != 0) {
         OsDestroyOsMutexes(ctx);
@@ -408,6 +422,7 @@ void OsStackTraceFinalise(THandle aStackTrace)
 #endif /* STACK_TRACE_ENABLE */
 }
 
+#ifdef OHNET_CLOCK_MONOTONIC
 static struct timespec timespecSubtract(struct timespec* aT1, struct timespec* aT2)
 {
     struct timespec diff;
@@ -424,14 +439,76 @@ static struct timespec timespecSubtract(struct timespec* aT1, struct timespec* a
 
 uint64_t OsTimeInUs(OsContext* aContext)
 {
-    struct timespec now, diff;
+    struct timespec now, adjusted;
     OsMutexLock(aContext->iMutexTime);
     clock_gettime(CLOCK_MONOTONIC, &now);
-    diff = timespecSubtract(&now, &aContext->iStartTime);
+    adjusted = timespecSubtract(&now, &aContext->iStartTime);
     OsMutexUnlock(aContext->iMutexTime);
 
-    return (uint64_t)((now.tv_sec * 1000000) + (now.tv_nsec / 1000));
+    /* Widen to 64 bits BEFORE multiplying.  On 32-bit platforms (armhf, Core4) time_t and tv_nsec are 32-bit, so
+       the old form, (uint64_t)((tv_sec * 1000000) + (tv_nsec / 1000)), did the multiply and add in 32-bit signed
+       arithmetic and overflowed once the sum passed 2^31 microseconds (2147.48 s, about 35.8 minutes after
+       OsCreate).  The wrapped value was then sign-extended to 64 bits, so the time seen by OpenHome timers jumped
+       forward and backwards every 35.8 minutes */
+    return ((uint64_t)adjusted.tv_sec * 1000000) + ((uint64_t)adjusted.tv_nsec / 1000);
 }
+#else
+static struct timeval timevalSubtract(struct timeval* aT1, struct timeval* aT2)
+{
+    struct timeval diff;
+    diff.tv_sec = aT1->tv_sec - aT2->tv_sec;
+    if (aT1->tv_usec > aT2->tv_usec) {
+        diff.tv_usec = aT1->tv_usec - aT2->tv_usec;
+    }
+    else {
+        diff.tv_sec--;
+        diff.tv_usec = 1000000 - aT2->tv_usec + aT1->tv_usec;
+    }
+    return diff;
+}
+
+static struct timeval timevalAdd(struct timeval* aT1, struct timeval* aT2)
+{
+    struct timeval result;
+    result.tv_sec = aT1->tv_sec + aT2->tv_sec;
+    int32_t usec = aT1->tv_usec + aT2->tv_usec;
+    if (usec < 1000000) {
+        result.tv_usec = usec;
+    }
+    else {
+        result.tv_sec++;
+        result.tv_usec = usec - 1000000;
+    }
+    return result;
+}
+
+uint64_t OsTimeInUs(OsContext* aContext)
+{
+    struct timeval now, diff, adjustedNow;
+    OsMutexLock(aContext->iMutexTime);
+    gettimeofday(&now, NULL);
+    
+    /* if time has moved backwards, calculate by how much and add this to aContext->iTimeAdjustment */
+    if (now.tv_sec < aContext->iPrevTime.tv_sec ||
+        (now.tv_sec == aContext->iPrevTime.tv_sec && now.tv_usec < aContext->iPrevTime.tv_usec)) {
+        diff = timevalSubtract(&aContext->iPrevTime, &now);
+        fprintf(stderr, "WARNING: clock moved backwards by %llu.%03llusecs\n", (unsigned long long)diff.tv_sec, (unsigned long long)(diff.tv_usec/1000));
+        aContext->iTimeAdjustment = timevalAdd(&aContext->iTimeAdjustment, &diff);
+    }
+    /* if previous reported time was more than 48 hours ago, assume system time has been updated and jumped forwards*/
+    /* calculate by how much and add this to aContext->iTimeAdjustment */
+    // if (now.tv_sec - aContext->iPrevTime.tv_sec > 172800) {
+    //     diff = timevalSubtract(&now, &aContext->iPrevTime);
+    //     aContext->iTimeAdjustment = timevalSubtract(&aContext->iTimeAdjustment, &diff);
+    // }
+    aContext->iPrevTime = now; /* stash current time to allow the next call to spot any backwards move */
+    adjustedNow = timevalAdd(&now, &aContext->iTimeAdjustment); /* add any previous backwards moves to the time */
+    diff = timevalSubtract(&adjustedNow, &aContext->iStartTime); /* how long since we started, ignoring any backwards moves */
+    OsMutexUnlock(aContext->iMutexTime);
+
+    return (uint64_t)diff.tv_sec * 1000000 + diff.tv_usec;
+}
+#endif
 
 void OsConsoleWrite(const char* aStr)
 {
@@ -696,6 +773,20 @@ int32_t OsMutexLock(THandle aMutex)
     return -2;
 }
 
+int32_t OsMutexTryLock(THandle aMutex)
+{
+    int status = pthread_mutex_trylock((pthread_mutex_t*)aMutex);
+    if (status == 0)
+        return 0;
+    else if (status == EBUSY) {
+        return 1;
+    }
+    // TODO: trylock doesn't check for deadlock - implement thread id tracking separately if needed!!!
+    // else if (status == EDEADLK)
+    //     return -1;
+    return -2;
+}
+
 int32_t OsMutexUnlock(THandle aMutex)
 {
     int status = pthread_mutex_unlock((pthread_mutex_t*)aMutex);
@@ -705,9 +796,11 @@ int32_t OsMutexUnlock(THandle aMutex)
 void OsThreadGetPriorityRange(OsContext* aContext, uint32_t* aHostMin, uint32_t* aHostMax)
 {
     if (aContext->iThreadPrioritiesEnabled) {
-        *aHostMin = sched_get_priority_min(kThreadSchedPolicy);
-        *aHostMax = sched_get_priority_max(kThreadSchedPolicy);
-        aContext->iThreadPriorityMin = *aHostMin;
+        const int32_t platMin = sched_get_priority_min(kThreadSchedPolicy);
+        const int32_t platMax = sched_get_priority_max(kThreadSchedPolicy);
+        aContext->iThreadPriorityMin = platMin;
+        *aHostMin = 0;
+        *aHostMax = platMax - platMin;
     }
     else {
         *aHostMin = 1;
@@ -883,9 +976,9 @@ static void SetFdNonBlocking(int32_t aSocket)
 static int32_t SocketInterrupted(const OsNetworkHandle* aHandle)
 {
     int32_t interrupted;
-    OsMutexLock(aHandle->iCtx->iMutexNetwork);
+    OsMutexLock(aHandle->iLock);
     interrupted = aHandle->iInterrupted;
-    OsMutexUnlock(aHandle->iCtx->iMutexNetwork);
+    OsMutexUnlock(aHandle->iLock);
     return interrupted;
 }
 
@@ -1179,6 +1272,40 @@ exit:
     return index;
 }
 
+#if !defined(PLATFORM_MACOSX_GNU) && !defined(PLATFORM_FREEBSD) && defined(OHNET_LINUX_MULTICAST_IF)
+static int32_t GetInterfaceName(const TIpAddress* aAddress, char* aNameOut, size_t aNameOutBytes)
+{
+    int32_t found = -1;
+    struct ifaddrs* networkIf = NULL;
+    struct ifaddrs* iter = NULL;
+
+    if (TEMP_FAILURE_RETRY(getifaddrs(&networkIf)) == -1)
+    {
+        return -1;
+    }
+
+    iter = networkIf;
+    while (iter != NULL)
+    {
+        if (iter->ifa_addr != NULL)
+        {
+            const TIpAddress thisIf = TIpAddressFromSockAddr(iter->ifa_addr);
+            if (TIpAddressesAreEqual(&thisIf, aAddress))
+            {
+                strncpy(aNameOut, iter->ifa_name, aNameOutBytes - 1);
+                aNameOut[aNameOutBytes - 1] = '\0';
+                found = 0;
+                break;
+            }
+        }
+        iter = iter->ifa_next;
+    }
+
+    freeifaddrs(networkIf);
+    return found;
+}
+#endif /* !PLATFORM_MACOSX_GNU && !PLATFORM_FREEBSD && OHNET_LINUX_MULTICAST_IF */
+
 int32_t sockaddrFromEndpoint(struct sockaddr* aAddr, const TIpAddress* aAddress, uint16_t aPort)
 {
     memset(aAddr, 0, sizeof(struct sockaddr_storage));
@@ -1223,11 +1350,19 @@ static OsNetworkHandle* CreateHandle(OsContext* aContext, int32_t aSocket)
         free(handle);
         return kHandleNull;
     }
+    THandle lock = OsMutexCreate(aContext, "SOCK");
+    if (lock == kHandleNull) {
+        close(handle->iPipe[0]);
+        close(handle->iPipe[1]);
+        free(handle);
+        return kHandleNull;
+    }
     SetFdNonBlocking(handle->iPipe[0]);
     handle->iSocket = aSocket;
     assert(aSocket >= 0 && aSocket < MAX_FILE_DESCRIPTOR);
     handle->iInterrupted = 0;
     handle->iCtx = aContext;
+    handle->iLock = lock;
 
     return handle;
 }
@@ -1279,6 +1414,22 @@ int32_t OsNetworkBindMulticast(THandle aHandle, TIpAddress aAdapter, TIpAddress 
             addr.iV6[i] = in6addr_any.s6_addr[i];
         }
     }
+// #if !defined(PLATFORM_MACOSX_GNU) && !defined(PLATFORM_FREEBSD) && defined(OHNET_LINUX_SO_BINDTODEVICE)
+//     /* Linux does not scope delivery of multicast datagrams to the interface a
+//        group was joined on - a datagram that physically arrives on a different
+//        adapter can still be delivered to this socket. This matters when two
+//        adapters (e.g. wired + wireless) share a subnet, where it can otherwise
+//        cause SSDP traffic to appear to arrive on/leave from the wrong adapter.
+//        Pin reception to aAdapter's interface explicitly where possible; this is
+//        best-effort since it requires CAP_NET_RAW and a resolvable interface name. */
+//     {
+//         OsNetworkHandle* handle = (OsNetworkHandle*)aHandle;
+//         char ifName[16]; // Linux IFNAMSIZ
+//         if (GetInterfaceName(&aAdapter, ifName, sizeof(ifName)) == 0) {
+//             setsockopt(handle->iSocket, SOL_SOCKET, SO_BINDTODEVICE, ifName, strlen(ifName) + 1);
+//         }
+//     }
+// #endif /* !PLATFORM_MACOSX_GNU && !PLATFORM_FREEBSD && OHNET_LINUX_SO_BINDTODEVICE */
     return OsNetworkBind(aHandle, addr, aPort);
 }
 
@@ -1490,8 +1641,7 @@ int32_t OsNetworkInterrupt(THandle aHandle, int32_t aInterrupt)
 {
     int32_t err = 0;
     OsNetworkHandle* handle = (OsNetworkHandle*)aHandle;
-    OsContext* ctx = handle->iCtx;
-    OsMutexLock(ctx->iMutexNetwork);
+    OsMutexLock(handle->iLock);
     handle->iInterrupted = aInterrupt;
     int32_t val = 1;
     if (aInterrupt != 0) {
@@ -1504,7 +1654,7 @@ int32_t OsNetworkInterrupt(THandle aHandle, int32_t aInterrupt)
             ;
         }
     }
-    OsMutexUnlock(ctx->iMutexNetwork);
+    OsMutexUnlock(handle->iLock);
     return err;
 }
 
@@ -1516,6 +1666,7 @@ int32_t OsNetworkClose(THandle aHandle)
         err  = close(handle->iSocket);
         err |= close(handle->iPipe[0]);
         err |= close(handle->iPipe[1]);
+        OsMutexDestroy(handle->iLock);
         free(handle);
     }
     return err;
@@ -1786,15 +1937,23 @@ int32_t OsNetworkSocketMulticastDropMembership(THandle aHandle, TIpAddress aInte
  
 int32_t OsNetworkSocketSetMulticastIf(THandle aHandle, TIpAddress aInterface)
 {
+    int32_t err;
 #if defined(PLATFORM_MACOSX_GNU) || defined(PLATFORM_FREEBSD)
-    int err;
     OsNetworkHandle* handle = (OsNetworkHandle*)aHandle;
-
     err = setsockopt(handle->iSocket, IPPROTO_IP, IP_MULTICAST_IF, &aInterface.iV4, sizeof(aInterface));
-    return err;
+#elif defined(OHNET_LINUX_MULTICAST_IF)
+    OsNetworkHandle* handle = (OsNetworkHandle*)aHandle;
+    if (aInterface.iFamily == kFamilyV6) {
+        // Not implemented for IPv6: egress interface selection is left to the routing table, as before.
+        return 0;
+    }
+    struct in_addr addr;
+    addr.s_addr = aInterface.iV4;
+    err = setsockopt(handle->iSocket, IPPROTO_IP, IP_MULTICAST_IF, &addr, sizeof(addr));
 #else
-    return 0;
+    err = 0;
 #endif
+    return err;
 }
 
 
@@ -2485,7 +2644,6 @@ static int getWifiName_callback(struct nl_msg *msg, void *arg)
 
     if (tb_msg[NL80211_ATTR_IFNAME]) {
         if (strncmp(wifiCtx->aIfNameToCheck, nla_get_string(tb_msg[NL80211_ATTR_IFNAME]), strlen(wifiCtx->aIfNameToCheck)) == 0) {
-            printf("OhNet::Os::Posix::getWifiName_callback - interface %s is wireless!\n", wifiCtx->aIfNameToCheck);
             wifiCtx->aIfNameMatched = 1;
             return NL_SKIP;
         }

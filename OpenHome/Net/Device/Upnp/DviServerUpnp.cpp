@@ -144,7 +144,7 @@ void HeaderCallback::Process(const Brx& aValue)
     Brn address = parser.Next(':');
     Brn port = parser.Next('/');
     try {
-        iEndpoint = OpenHome::Endpoint(Ascii::Uint(port), address);
+        iEndpoint = OpenHome::Endpoint(Ascii::Uint(port), address, eResolutionHintLikelyIPv4Address);
     }
     catch (AsciiError) {
         THROW(HttpError);
@@ -658,6 +658,10 @@ void DviSessionUpnp::Run()
         catch (HttpError&) {
             Error(HttpStatus::kBadRequest);
         }
+        catch (Exception&) {
+            Error(HttpStatus::kInternalServerError);
+        }
+
         if (iReaderRequest->MethodNotAllowed()) {
             Error(HttpStatus::kMethodNotAllowed);
         }

@@ -33,14 +33,21 @@ void Semaphore::Wait()
 
 void Semaphore::Wait(TUint aTimeoutMs)
 {
-    if (aTimeoutMs == 0) {
-        Wait();
-        return;
-    }
-    ASSERT(iHandle != kHandleNull);
-    if (!OpenHome::Os::SemaphoreTimedWait(iHandle, aTimeoutMs)) {
+    if (!TryWait(aTimeoutMs)) {
         THROW(Timeout);
     }
+}
+
+TBool Semaphore::TryWait(TUint aTimeoutMs)
+{
+    ASSERT(iHandle != kHandleNull);
+
+    if (aTimeoutMs == 0) {
+        Wait();
+        return true;
+    }
+
+    return OpenHome::Os::SemaphoreTimedWait(iHandle, aTimeoutMs);
 }
 
 TBool Semaphore::Clear()
@@ -92,6 +99,19 @@ void Mutex::Signal()
     OpenHome::Os::MutexUnlock(iHandle);
 }
 
+TBool Mutex::TryAcquire() {
+    TInt err = OpenHome::Os::MutexTryLock(iHandle);
+    if (err == 0) {
+        return true;
+    } else if (err == 1) {
+        return false;
+    }
+
+    const TChar* msg = (err == -1) ? kErrorStringDeadlock : kErrorStringUninitialised;
+    Log::Print("ERROR: %s %s from thread %.*s\n", msg, iName, PBUF(Thread::CurrentThreadName()));
+    ASSERTS();
+    return false; // never reached due to assert but needed to stop compiler complaining
+}
 
 // MutexInstrumented
 
@@ -257,10 +277,7 @@ void Thread::Sleep(TUint aMilliSecs)
         aMilliSecs = 1;
     }
     Semaphore sem("", 0);
-    try {
-        sem.Wait(aMilliSecs);
-    }
-    catch(Timeout&) {}
+    (void)sem.TryWait(aMilliSecs);
 }
 
 const Brx& Thread::CurrentThreadName()

@@ -83,10 +83,7 @@ void DeviceList::Poll()
         while(true) {
             iSem.Clear();
             connMgr->Subscribe();
-            try {
-                iSem.Wait(kDevicePollMs+1);
-            }
-            catch(Timeout&) {}
+            (void)iSem.TryWait(kDevicePollMs+1);
             connMgr->Unsubscribe();
             if (Os::TimeInMs(iEnv.OsCtx()) - startTime > kDevicePollMs) {
                 break;

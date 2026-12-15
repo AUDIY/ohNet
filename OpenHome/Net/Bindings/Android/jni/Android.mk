@@ -6,7 +6,7 @@ ohroot := ../../../../../
 mDNSdir := Build/mDNS
 
 LOCAL_C_INCLUDES := $(ohroot)Build/Include
-LOCAL_CFLAGS := -fexceptions -Wall -Werror -pipe -D_GNU_SOURCE -D_REENTRANT -DDEFINE_LITTLE_ENDIAN -DDEFINE_TRACE -fvisibility=hidden -Wno-unused -Wno-address-of-packed-member -Wno-int-to-pointer-cast
+LOCAL_CFLAGS := -fexceptions -Wall -Werror -pipe -D_GNU_SOURCE -D_REENTRANT -DDEFINE_LITTLE_ENDIAN -DDEFINE_TRACE -DMULTICAST_CAN_DELIVER_TO_ALL_INTERFACES -fvisibility=hidden -Wno-unused -Wno-address-of-packed-member -Wno-int-to-pointer-cast
 LOCAL_LDLIBS := -llog
 LOCAL_MODULE    := ohNet
 LOCAL_SRC_FILES := $(ohroot)OpenHome/Ascii.cpp \
@@ -46,18 +46,14 @@ LOCAL_SRC_FILES := $(ohroot)OpenHome/Ascii.cpp \
                    $(ohroot)OpenHome/Net/Bindings/C/Device/DvInvocationC.cpp \
                    $(ohroot)OpenHome/Net/Bindings/Cpp/Device/DvInvocationStd.cpp \
                    $(ohroot)OpenHome/Net/Device/Upnp/DviProtocolUpnp.cpp \
-                   $(ohroot)OpenHome/Net/Device/DviProviderSubscriptionLongPoll.cpp \
-                   $(ohroot)OpenHome/Net/Device/Providers/DvOpenhomeOrgSubscriptionLongPoll1.cpp \
                    $(ohroot)OpenHome/Net/Device/DviServer.cpp \
                    $(ohroot)OpenHome/Net/Device/Upnp/DviServerUpnp.cpp \
-                   $(ohroot)OpenHome/Net/Device/Upnp/DviServerWebSocket.cpp \
                    $(ohroot)OpenHome/Net/Device/Lpec/DviProtocolLpec.cpp \
                    $(ohroot)OpenHome/Net/Device/Lpec/DviServerLpec.cpp \
                    $(ohroot)OpenHome/Net/Device/DviService.cpp \
                    $(ohroot)OpenHome/Net/Device/Upnp/DviSsdpNotifier.cpp \
                    $(ohroot)OpenHome/Net/Device/DviStack.cpp \
                    $(ohroot)OpenHome/Net/Device/DviSubscription.cpp \
-                   $(ohroot)OpenHome/Net/Device/DviPropertyUpdateCollection.cpp \
                    $(ohroot)OpenHome/Net/Device/DvProvider.cpp \
                    $(ohroot)OpenHome/Net/Bindings/C/Device/DvProviderC.cpp \
                    $(ohroot)OpenHome/Net/Device/DvServerUpnp.cpp \
@@ -119,6 +115,7 @@ LOCAL_SRC_FILES := $(ohroot)OpenHome/Ascii.cpp \
                    $(ohroot)OpenHome/Shell/Shell.cpp \
                    $(ohroot)OpenHome/Shell/InfoProvider.cpp \
                    $(ohroot)OpenHome/Shell/ShellCommandDebug.cpp \
+                   $(ohroot)OpenHome/Shell/ShellCommandLogMode.cpp \
                    ifaddrs-android.cpp
 
 include $(BUILD_SHARED_LIBRARY)
